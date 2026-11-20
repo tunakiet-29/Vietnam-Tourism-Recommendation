@@ -19,6 +19,7 @@ from app.models.destination import Destination
 from app.models.tour import Tour
 from app.services.recommendation_service import (
     CHECKPOINT_PATH,
+    DESTINATIONS,
     load_checkpoint,
     reload_checkpoint,
 )
@@ -175,6 +176,20 @@ def build_frequent_itemsets(
             "No valid transactions remain after preprocessing."
         )
 
+    unknown_destinations = sorted(
+        {
+            destination
+            for transaction in normalized_transactions
+            for destination in transaction
+            if destination not in DESTINATIONS
+        }
+    )
+    if unknown_destinations:
+        raise ValueError(
+            "Transactions contain destinations outside the 10-item vector catalog: "
+            f"{unknown_destinations}"
+        )
+
     encoder = TransactionEncoder()
     encoded_transactions = encoder.fit(
         normalized_transactions
@@ -184,7 +199,7 @@ def build_frequent_itemsets(
         encoded_transactions,
         columns=encoder.columns_,
         dtype=bool,
-    )
+    ).reindex(columns=DESTINATIONS, fill_value=False)
 
     frequent_itemsets = fpgrowth(
         transaction_matrix,
@@ -228,14 +243,21 @@ def build_frequent_itemsets(
     if result.empty:
         return result
 
-    return (
-        result.sort_values(
-            by=["itemset_length", "support", "itemset"],
-            ascending=[True, False, True],
-            kind="mergesort",
-        )
-        .reset_index(drop=True)
-    )
+    return result.sort_values(
+        by=["support", "itemset"],
+        ascending=[False, True],
+        kind="mergesort",
+    ).reset_index(drop=True)
+
+
+def build_pattern_vectors(itemsets: pd.DataFrame) -> list[list[int]]:
+    """Encode each mined itemset with the notebook's fixed destination order."""
+    vectors: list[list[int]] = []
+    for itemset in itemsets["itemset"]:
+        value = str(itemset).strip().strip("{}")
+        items = {item.strip() for item in value.split(",") if item.strip()}
+        vectors.append([int(destination in items) for destination in DESTINATIONS])
+    return vectors
 
 
 def save_checkpoint_atomically(
@@ -332,6 +354,10 @@ def retrain_model_from_database() -> dict[str, Any]:
         "stage": previous_checkpoint["stage"],
         "created_at": trained_at,
         "algorithm": "FP-Growth",
+        "destinations": DESTINATIONS.copy(),
+        "pattern_vectors": build_pattern_vectors(filtered_itemsets),
+        "distance_metric": "euclidean",
+        "nearest_k": 5,
         "min_support": min_support,
         "max_itemset_length": max_itemset_length,
         "top_k": previous_checkpoint.get("top_k", 5),

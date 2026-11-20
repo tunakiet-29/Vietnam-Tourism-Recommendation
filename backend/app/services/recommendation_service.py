@@ -1,19 +1,69 @@
 from __future__ import annotations
-from threading import RLock
 
-import pandas as pd
+import os
 import pickle
+import shutil
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
+import numpy as np
+import pandas as pd
+
+DESTINATIONS = [
+    "Đà Lạt",
+    "Đà Nẵng",
+    "Hà Nội",
+    "Hạ Long",
+    "Hội An",
+    "Huế",
+    "Nha Trang",
+    "Phú Quốc",
+    "Sa Pa",
+    "TP.HCM",
+]
+NEAREST_PATTERN_COUNT = 5
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
-CHECKPOINT_PATH = (
+# Checkpoint gốc được đóng gói cùng mã nguồn backend.
+DEFAULT_CHECKPOINT_PATH = (
     BACKEND_DIR
     / "models"
     / "Vietnam_TourBookings_FPGrowth_Recommendation_V1_Checkpoint.pkl"
 )
+
+# Khi deploy, đọc đường dẫn checkpoint từ biến môi trường.
+# Khi chạy local, tiếp tục sử dụng đường dẫn mặc định.
+CHECKPOINT_PATH = Path(
+    os.getenv(
+        "FPGROWTH_CHECKPOINT_PATH",
+        str(DEFAULT_CHECKPOINT_PATH),
+    )
+)
+
+# Nếu chạy trên Railway và volume chưa có checkpoint,
+# sao chép checkpoint gốc vào volume ở lần khởi động đầu tiên.
+if (
+    CHECKPOINT_PATH != DEFAULT_CHECKPOINT_PATH
+    and not CHECKPOINT_PATH.exists()
+):
+    if not DEFAULT_CHECKPOINT_PATH.exists():
+        raise FileNotFoundError(
+            "Initial FP-Growth checkpoint was not found. "
+            f"Expected file: {DEFAULT_CHECKPOINT_PATH}"
+        )
+
+    CHECKPOINT_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    shutil.copy2(
+        DEFAULT_CHECKPOINT_PATH,
+        CHECKPOINT_PATH,
+    )
+
 _MODEL_LOCK = RLock()
 
 
@@ -64,6 +114,18 @@ def _validate_checkpoint(
             f"{sorted(missing_columns)}"
         )
 
+    destinations = checkpoint.get("destinations", DESTINATIONS)
+    if destinations != DESTINATIONS:
+        raise ValueError("Checkpoint destination order does not match the 10-item vector catalog.")
+
+    vectors = checkpoint.get("pattern_vectors")
+    if vectors is not None:
+        vectors = np.asarray(vectors)
+        if vectors.ndim != 2 or vectors.shape != (len(itemsets), len(DESTINATIONS)):
+            raise ValueError("Checkpoint pattern vectors must have one 10-dimensional row per itemset.")
+        if not np.isin(vectors, [0, 1]).all():
+            raise ValueError("Checkpoint pattern vectors must contain only binary values.")
+
     return checkpoint
 
 
@@ -104,12 +166,23 @@ def reload_checkpoint(
         FPGROWTH_FILTERED = new_checkpoint["fpgrowth_filtered"]
 
 def parse_itemset(itemset_string: str) -> set[str]:
-    """Convert an itemset string such as '{Đà Nẵng, Huế}' into a set."""
-    return {
-        item.strip()
-        for item in itemset_string.strip("{}").split(",")
-        if item.strip()
-    }
+    """Convert a stored itemset string to a set of destination names."""
+    value = itemset_string.strip()
+    if value.startswith("{") and value.endswith("}"):
+        value = value[1:-1]
+    separator = " | " if " | " in value else ","
+    return {item.strip() for item in value.split(separator) if item.strip()}
+
+
+def _build_pattern_vectors(itemsets: pd.DataFrame) -> np.ndarray:
+    """Derive binary vectors for a legacy checkpoint without vector metadata."""
+    return np.asarray(
+        [
+            [int(destination in parse_itemset(itemset)) for destination in DESTINATIONS]
+            for itemset in itemsets["itemset"]
+        ],
+        dtype=np.int8,
+    ).reshape((-1, len(DESTINATIONS)))
 
 
 def recommend_fpgrowth(
@@ -117,24 +190,16 @@ def recommend_fpgrowth(
     top_k: int = 5,
 ) -> dict[str, Any]:
     """
-    Generate recommendations using the locked FP-Growth policy.
-
-    Strategy:
-    1. Try the full history pattern.
-    2. If no result, shorten to a suffix pattern.
-    3. Continue until pattern length 1.
-    4. Exclude destinations already present in the full history.
-    5. Rank by:
-       - total support
-       - matched pattern count
-       - maximum support
-       - destination name
+    Match the history vector to the five nearest eligible FP-Growth itemsets.
+    New destinations are decoded from itemset_vector AND NOT history_vector.
     """
-    cleaned_history = [
-        item.strip()
-        for item in history
-        if isinstance(item, str) and item.strip()
-    ]
+    cleaned_history = list(
+        dict.fromkeys(
+            item.strip()
+            for item in history
+            if isinstance(item, str) and item.strip()
+        )
+    )
 
     if not cleaned_history:
         return {
@@ -146,85 +211,101 @@ def recommend_fpgrowth(
             "recommendations": [],
         }
 
+    unknown_destinations = sorted(set(cleaned_history) - set(DESTINATIONS))
+    if unknown_destinations:
+        raise ValueError(f"Unknown destinations in history: {unknown_destinations}")
+
     history_set = set(cleaned_history)
     with _MODEL_LOCK:
         fpgrowth_filtered = FPGROWTH_FILTERED
+        checkpoint = CHECKPOINT
 
-    # Full pattern -> shorter suffix -> ... -> length 1
-    for pattern_length in range(len(cleaned_history), 0, -1):
-        pattern = cleaned_history[-pattern_length:]
-        pattern_set = set(pattern)
+    history_vector = np.asarray(
+        [int(destination in history_set) for destination in DESTINATIONS],
+        dtype=np.int8,
+    )
+    vectors = checkpoint.get("pattern_vectors")
+    if vectors is None:
+        vectors = _build_pattern_vectors(fpgrowth_filtered)
+    else:
+        vectors = np.asarray(vectors, dtype=np.int8)
 
-        matched_rows: list[dict[str, Any]] = []
+    if vectors.shape != (len(fpgrowth_filtered), len(DESTINATIONS)):
+        raise ValueError("The active model has invalid 10-dimensional itemset vectors.")
 
-        for _, row in fpgrowth_filtered.iterrows():
-            items = parse_itemset(row["itemset"])
+    intersections = np.logical_and(vectors, history_vector).sum(axis=1)
+    new_destination_vectors = np.logical_and(vectors, 1 - history_vector)
+    eligible = (intersections > 0) & new_destination_vectors.any(axis=1)
+    eligible_indices = np.flatnonzero(eligible)
 
-            if pattern_set.issubset(items) and len(items) > pattern_length:
-                matched_rows.append(
-                    {
-                        "itemset": row["itemset"],
-                        "support": float(row["support"]),
-                        "user_count": int(row["user_count"]),
-                    }
-                )
-
-        if not matched_rows:
-            continue
-
-        # Aggregate candidate scores using the locked recommendation policy.
-        candidates: dict[str, dict[str, Any]] = {}
-
-        for matched in matched_rows:
-            items = parse_itemset(matched["itemset"])
-
-            for destination in items - history_set:
-                entry = candidates.setdefault(
-                    destination,
-                    {
-                        "destination": destination,
-                        "score": 0.0,
-                        "matched_pattern_count": 0,
-                        "max_support": 0.0,
-                    },
-                )
-
-                entry["score"] += matched["support"]
-                entry["matched_pattern_count"] += 1
-                entry["max_support"] = max(
-                    entry["max_support"],
-                    matched["support"],
-                )
-
-        if not candidates:
-            continue
-
-        ranked = sorted(
-            candidates.values(),
-            key=lambda item: (
-                -item["score"],
-                -item["matched_pattern_count"],
-                -item["max_support"],
-                item["destination"],
-            ),
-        )[:top_k]
-
+    if eligible_indices.size == 0:
         return {
-            "status": "SUCCESS",
+            "status": "NO_RECOMMENDATION",
             "history": cleaned_history,
-            "pattern_used": pattern,
-            "pattern_length": pattern_length,
-            "fallback": pattern_length < len(cleaned_history),
-            "recommendations": ranked,
+            "pattern_used": [],
+            "pattern_length": 0,
+            "fallback": False,
+            "recommendations": [],
         }
 
+    distances = np.linalg.norm(vectors[eligible_indices] - history_vector, axis=1)
+    ranked_indices = sorted(
+        range(len(eligible_indices)),
+        key=lambda index: (
+            float(distances[index]),
+            -float(fpgrowth_filtered.iloc[eligible_indices[index]]["support"]),
+            str(fpgrowth_filtered.iloc[eligible_indices[index]]["itemset"]),
+        ),
+    )[:NEAREST_PATTERN_COUNT]
+
+    candidates: dict[str, dict[str, Any]] = {}
+    for rank_index in ranked_indices:
+        row_index = int(eligible_indices[rank_index])
+        row = fpgrowth_filtered.iloc[row_index]
+        distance = float(distances[rank_index])
+        support = float(row["support"])
+        decoded_destinations = [
+            DESTINATIONS[index]
+            for index, value in enumerate(new_destination_vectors[row_index])
+            if value == 1
+        ]
+        for destination in decoded_destinations:
+            entry = candidates.setdefault(
+                destination,
+                {
+                    "destination": destination,
+                    "score": 0.0,
+                    "matched_pattern_count": 0,
+                    "max_support": 0.0,
+                },
+            )
+            entry["score"] += support / (1.0 + distance)
+            entry["matched_pattern_count"] += 1
+            entry["max_support"] = max(entry["max_support"], support)
+
+    recommendations = sorted(
+        candidates.values(),
+        key=lambda item: (
+            -item["score"],
+            -item["matched_pattern_count"],
+            -item["max_support"],
+            item["destination"],
+        ),
+    )[:top_k]
+
+    closest_row = fpgrowth_filtered.iloc[int(eligible_indices[ranked_indices[0]])]
+    closest_pattern = [
+        destination
+        for destination in DESTINATIONS
+        if destination in parse_itemset(closest_row["itemset"])
+    ]
     return {
-        "status": "NO_RECOMMENDATION",
+        "status": "SUCCESS" if recommendations else "NO_RECOMMENDATION",
         "history": cleaned_history,
-        "pattern_used": [],
-        "pattern_length": 0,
-        "fallback": True,
-        "recommendations": [],
+        "pattern_used": closest_pattern,
+        "pattern_length": len(closest_pattern),
+        "fallback": False,
+        "recommendations": recommendations,
     }
 
 
@@ -242,6 +323,8 @@ def get_model_info() -> dict[str, Any]:
         "max_itemset_length": checkpoint.get("max_itemset_length"),
         "top_k": checkpoint.get("top_k"),
         "frequent_itemset_count": int(len(itemsets)),
+        "vector_dimension": len(DESTINATIONS),
+        "distance_metric": checkpoint.get("distance_metric", "euclidean"),
         "base_transaction_count": checkpoint.get(
             "base_transaction_count"
         ),

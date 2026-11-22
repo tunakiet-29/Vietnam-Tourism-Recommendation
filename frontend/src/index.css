@@ -1,1 +1,78 @@
 @import "tailwindcss";
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  background: #faf9f7;
+}
+
+html.dark {
+  color-scheme: dark;
+  background: #171715;
+}
+
+html.dark body {
+  background: #171715;
+}
+
+html.dark [class*="bg-[#faf9"],
+html.dark [class*="bg-[#faf8"],
+html.dark [class*="bg-[#faf7"] {
+  background-color: #171715 !important;
+}
+
+html.dark .bg-white,
+html.dark [class*="bg-white/"] {
+  background-color: #242421 !important;
+}
+
+html.dark .bg-zinc-50 {
+  background-color: #292927 !important;
+}
+
+html.dark .bg-zinc-100 {
+  background-color: #333330 !important;
+}
+
+html.dark .bg-zinc-200 {
+  background-color: #444440 !important;
+}
+
+html.dark .bg-zinc-950,
+html.dark [class*="bg-zinc-950/"] {
+  background-color: #11110f !important;
+}
+
+html.dark .border-zinc-100,
+html.dark .border-zinc-200,
+html.dark .border-zinc-300 {
+  border-color: #454540 !important;
+}
+
+html.dark .text-zinc-900,
+html.dark .text-zinc-800,
+html.dark .text-zinc-700 {
+  color: #f4f3ee !important;
+}
+
+html.dark .text-zinc-600,
+html.dark .text-zinc-500 {
+  color: #c4c3bc !important;
+}
+
+html.dark .text-zinc-400 {
+  color: #9c9b93 !important;
+}
+
+html.dark .hover\:bg-zinc-50:hover,
+html.dark .hover\:bg-zinc-100:hover {
+  background-color: #333330 !important;
+}
+
+html.dark .theme-toggle {
+  border-color: #5a5952;
+  background-color: #292927 !important;
+  color: #f4f3ee !important;
+}

@@ -1,7 +1,13 @@
 import { Outlet } from "react-router-dom";
+import ThemeToggle from "../components/ThemeToggle";
 
 function MainLayout() {
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <ThemeToggle />
+    </>
+  );
 }
 
 export default MainLayout;

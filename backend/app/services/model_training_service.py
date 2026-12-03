@@ -13,6 +13,7 @@ from mlxtend.preprocessing import TransactionEncoder
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.booking import Booking
 from app.models.destination import Destination
@@ -27,63 +28,98 @@ from app.services.recommendation_service import (
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
-BASE_DATASET_PATH = (
-    BACKEND_DIR
-    / "data"
-    / "processed"
-    / "Vietnam_TourBookings_Filtered_V1.csv"
-)
-
 logger_name = "app.services.model_training_service"
 
 
-def load_base_transactions() -> list[set[str]]:
+def load_base_transactions(
+    dataset_path: Path | None = None,
+) -> list[set[str]]:
     """
-    Load the original dataset and group destinations by customer.
+    Load the notebook's pickle dataset and group destinations by customer.
 
-    Each historical customer contributes one transaction containing
-    their unique completed-tour destinations.
+    The pickle must contain a dictionary with a DataFrame under "dataset".
     """
-    if not BASE_DATASET_PATH.exists():
+    if dataset_path is None:
+        dataset_path = Path(settings.fpgrowth_training_dataset_path)
+
+    if not dataset_path.is_absolute():
+        dataset_path = BACKEND_DIR / dataset_path
+
+    if not dataset_path.exists():
         raise FileNotFoundError(
-            f"Base dataset was not found: {BASE_DATASET_PATH}"
+            f"FP-Growth training dataset was not found: {dataset_path}"
         )
 
-    data = pd.read_csv(BASE_DATASET_PATH)
+    checkpoint = pd.read_pickle(dataset_path)
+    if not isinstance(checkpoint, dict) or "dataset" not in checkpoint:
+        raise ValueError(
+            "FP-Growth training pickle must be a dictionary "
+            "containing a 'dataset' DataFrame."
+        )
 
     required_columns = {
         "customer_id",
         "destination",
-        "booking_status",
+        "satisfaction",
+        "cust_segment",
+        "tour_type",
     }
+    data = checkpoint["dataset"]
+    if not isinstance(data, pd.DataFrame):
+        raise TypeError(
+            "The 'dataset' entry in the FP-Growth pickle must be a pandas DataFrame."
+        )
+
     missing_columns = required_columns - set(data.columns)
 
     if missing_columns:
         raise ValueError(
-            "Base dataset is missing columns: "
+            "FP-Growth dataset is missing columns: "
             f"{sorted(missing_columns)}"
         )
 
-    completed_mask = (
-        data["booking_status"]
-        .astype(str)
-        .str.strip()
-        .str.lower()
-        == "completed"
+    data = data.copy()
+    if data[["customer_id", "destination"]].isna().any().any():
+        raise ValueError(
+            "FP-Growth dataset contains missing customer_id or destination values."
+        )
+
+    for column in ("customer_id", "destination"):
+        data[column] = data[column].astype(str).str.strip()
+        if data[column].eq("").any():
+            raise ValueError(
+                f"FP-Growth dataset contains empty values in '{column}'."
+            )
+
+    satisfaction = pd.to_numeric(
+        data["satisfaction"],
+        errors="coerce",
     )
-    data = data.loc[completed_mask].dropna(
-        subset=["customer_id"]
-    )
+    if not satisfaction.dropna().between(0, 5).all():
+        raise ValueError(
+            "FP-Growth dataset satisfaction values must be between 0 and 5."
+        )
+
+    dataset_destinations = set(data["destination"].unique())
+    expected_destinations = set(DESTINATIONS)
+    if dataset_destinations != expected_destinations:
+        missing_destinations = sorted(
+            expected_destinations - dataset_destinations
+        )
+        unexpected_destinations = sorted(
+            dataset_destinations - expected_destinations
+        )
+        raise ValueError(
+            "FP-Growth dataset destinations do not match the fixed 10-item catalog. "
+            f"Missing: {missing_destinations}; unexpected: {unexpected_destinations}."
+        )
 
     transactions: list[set[str]] = []
 
-    for _, customer_rows in data.groupby(
-        "customer_id",
-        sort=False,
-    ):
+    for _, customer_rows in data.groupby("customer_id", sort=True):
         destinations = {
             value.strip()
-            for value in customer_rows["destination"]
+            for value in customer_rows["destination"].drop_duplicates()
             if isinstance(value, str) and value.strip()
         }
 
@@ -326,15 +362,11 @@ def retrain_model_from_database() -> dict[str, Any]:
     finally:
         db.close()
 
-    # The CSV customers and database users are kept as separate transactions.
+    # Historical customer IDs and database user IDs have no verified mapping.
     transactions = base_transactions + live_transactions
 
-    min_support = float(
-        previous_checkpoint.get("min_support", 0.005)
-    )
-    max_itemset_length = int(
-        previous_checkpoint.get("max_itemset_length", 5)
-    )
+    min_support = 0.005
+    max_itemset_length = 5
 
     filtered_itemsets = build_frequent_itemsets(
         transactions,

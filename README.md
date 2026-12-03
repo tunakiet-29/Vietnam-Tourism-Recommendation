@@ -164,6 +164,7 @@ APP_NAME=Vietnam Tourism Recommendation API
 APP_VERSION=1.0.0
 
 DATABASE_URL=sqlite:///./data/app.db
+FPGROWTH_TRAINING_DATASET_PATH=data/processed/Vietnam_TourBookings_Filtered_V1_Checkpoint.pkl
 
 JWT_SECRET_KEY=replace-with-a-strong-random-secret
 JWT_ALGORITHM=HS256
@@ -183,16 +184,16 @@ Use the VNPay URLs and credentials issued for your own sandbox or production acc
 
 ## 🧠 Recommendation model
 
-The model training service reads completed historical transactions from `backend/data/processed/Vietnam_TourBookings_Filtered_V1.csv` and groups eligible live `COMPLETED` bookings by user. `CONFIRMED` bookings are not included until their status becomes `COMPLETED`.
+The model training service reads the notebook dataset pickle, which must contain a dictionary with a pandas DataFrame under `dataset` and the columns `customer_id`, `destination`, `satisfaction`, `cust_segment`, and `tour_type`. Configure its location with `FPGROWTH_TRAINING_DATASET_PATH`; locally it defaults to `backend/data/processed/Vietnam_TourBookings_Filtered_V1_Checkpoint.pkl`. It also groups live `COMPLETED` bookings by user. `CONFIRMED` bookings are not included until their status becomes `COMPLETED`.
 
 At startup, and approximately once per hour while the backend process is running, the application attempts to:
 
-1. Load the historical and live transactions.
+1. Load the notebook pickle dataset and live transactions.
 2. Mine frequent itemsets using the model's configured FP-Growth parameters.
 3. Validate the generated checkpoint.
 4. Atomically replace the checkpoint and activate the new model in memory.
 
-The CSV remains unchanged; live bookings are read from the database for each training run. Check the backend logs and `GET /model-info` to inspect the latest training metadata. A failed training run is logged and does not replace the last valid checkpoint.
+The source pickle remains unchanged; live bookings are read from the database for each training run. On Railway, the startup script copies the committed pickle to the persistent volume if it is not already there. Set `FPGROWTH_TRAINING_DATASET_PATH` to that volume path (for example, `/data/Vietnam_TourBookings_Filtered_V1_Checkpoint.pkl`). Check the backend logs and `GET /model-info` to inspect the latest training metadata. A failed training run is logged and does not replace the last valid checkpoint.
 
 > The hourly task runs inside the application process. Running multiple backend instances can trigger duplicate training jobs; production deployments should use a single scheduler or a dedicated job queue.
 

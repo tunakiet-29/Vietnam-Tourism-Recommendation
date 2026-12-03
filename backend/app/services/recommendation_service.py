@@ -276,18 +276,23 @@ def recommend_fpgrowth(
                     "destination": destination,
                     "score": 0.0,
                     "matched_pattern_count": 0,
+                    "min_distance": distance,
                     "max_support": 0.0,
                 },
             )
             entry["score"] += support / (1.0 + distance)
             entry["matched_pattern_count"] += 1
+            entry["min_distance"] = min(
+                entry["min_distance"],
+                distance,
+            )
             entry["max_support"] = max(entry["max_support"], support)
 
     recommendations = sorted(
         candidates.values(),
         key=lambda item: (
             -item["score"],
-            -item["matched_pattern_count"],
+            item["min_distance"],
             -item["max_support"],
             item["destination"],
         ),

@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     vnpay_ipn_url: str
     payment_expire_minutes: int = 15
     payment_expiry_check_interval_seconds: int = 60
+    fpgrowth_training_dataset_path: str = (
+        "data/processed/Vietnam_TourBookings_Filtered_V1_Checkpoint.pkl"
+    )
     cors_origins: str = (
         "http://localhost:5173,"
         "http://127.0.0.1:5173"

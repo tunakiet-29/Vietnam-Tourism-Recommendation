@@ -68,12 +68,10 @@ function AdminBookings() {
   });
 
   const loadBookings = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
     try {
       const data = await getAdminBookings(filters);
       setBookings(data);
+      setError("");
     } catch (err) {
       setError(
         err.message || "Unable to load admin bookings."
@@ -84,8 +82,38 @@ function AdminBookings() {
   }, [filters]);
 
   useEffect(() => {
-    loadBookings();
-  }, [loadBookings]);
+    let active = true;
+
+    getAdminBookings(filters)
+      .then((data) => {
+        if (active) {
+          setBookings(data);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message || "Unable to load admin bookings."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [filters]);
+
+  function reloadBookings() {
+    setLoading(true);
+    setError("");
+    return loadBookings();
+  }
 
   async function handleComplete(bookingId) {
     setCompletingId(bookingId);
@@ -93,7 +121,7 @@ function AdminBookings() {
 
     try {
       await completeAdminBooking(bookingId);
-      await loadBookings();
+      await reloadBookings();
     } catch (err) {
       setError(
         err.message || "Unable to complete this booking."
@@ -104,6 +132,8 @@ function AdminBookings() {
   }
 
   function updateFilter(key, value) {
+    setLoading(true);
+    setError("");
     setFilters((current) => ({ ...current, [key]: value }));
   }
 

@@ -77,11 +77,6 @@ function TourCardImage({ tour }) {
 
   const [imageFailed, setImageFailed] = useState(false);
 
-  useEffect(() => {
-    setImageSrc(originalImage || fallbackImage);
-    setImageFailed(false);
-  }, [originalImage, fallbackImage]);
-
   function handleImageError() {
     if (fallbackImage && imageSrc !== fallbackImage) {
       setImageSrc(fallbackImage);
@@ -133,12 +128,10 @@ function AdminTours() {
   const [form, setForm] = useState(INITIAL_FORM);
 
   const loadTours = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
     try {
       const data = await getAdminTours(filters);
       setTours(data);
+      setError("");
     } catch (err) {
       setError(
         err.message || "Unable to load admin tours."
@@ -149,10 +142,42 @@ function AdminTours() {
   }, [filters]);
 
   useEffect(() => {
-    loadTours();
-  }, [loadTours]);
+    let active = true;
+
+    getAdminTours(filters)
+      .then((data) => {
+        if (active) {
+          setTours(data);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message || "Unable to load admin tours."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [filters]);
+
+  function reloadTours() {
+    setLoading(true);
+    setError("");
+    return loadTours();
+  }
 
   function updateFilter(key, value) {
+    setLoading(true);
+    setError("");
     setFilters((current) => ({
       ...current,
       [key]: value,
@@ -268,7 +293,7 @@ function AdminTours() {
   setForm(INITIAL_FORM);
   setFormError("");
 
-  await loadTours();
+  await reloadTours();
 } catch (err) {
   setFormError(
     err.message || "Unable to save this tour."
@@ -290,7 +315,7 @@ function AdminTours() {
         nextStatus
       );
 
-      await loadTours();
+      await reloadTours();
     } catch (err) {
       setError(
         err.message ||
@@ -644,7 +669,7 @@ function AdminTours() {
           <div className="mt-6">
             <ApiErrorState
               message={error}
-              onRetry={loadTours}
+              onRetry={reloadTours}
             />
           </div>
         )}
@@ -737,7 +762,10 @@ function AdminTours() {
                       />
                     ) : (
                       <div className="relative h-56 bg-zinc-100">
-                        <TourCardImage tour={tour} />
+                        <TourCardImage
+                          key={`${tour.id}-${tour.destination_id}-${tour.image}`}
+                          tour={tour}
+                        />
 
                         <span
                           className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-xs font-semibold backdrop-blur ${

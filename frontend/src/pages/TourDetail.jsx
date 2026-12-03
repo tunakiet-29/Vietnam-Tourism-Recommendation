@@ -27,72 +27,76 @@ function TourDetail() {
   const navigate = useNavigate();
 
   const tourId = Number(id);
+  const invalidTourId = !id || Number.isNaN(tourId);
 
   const [tour, setTour] = useState(null);
   const [schedules, setSchedules] = useState([]);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
+  const [loadedTourId, setLoadedTourId] = useState(null);
 
   const [numberOfGuests, setNumberOfGuests] = useState(1);
 
-  const [loading, setLoading] = useState(true);
   const [bookingLoading, setBookingLoading] = useState(false);
 
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [bookingError, setBookingError] = useState("");
   const [bookingSuccess, setBookingSuccess] = useState("");
 
   useEffect(() => {
-    if (!id || Number.isNaN(tourId)) {
-      setError("Invalid tour ID.");
-      setLoading(false);
+    if (invalidTourId) {
       return;
     }
 
+    let cancelled = false;
+
     async function fetchTourDetail() {
       try {
-        setLoading(true);
-        setError("");
-
         const [tourData, scheduleData] = await Promise.all([
           getTourById(tourId),
           getTourSchedules(tourId),
         ]);
 
+        if (cancelled) {
+          return;
+        }
+
         setTour(tourData);
         setSchedules(scheduleData);
+        setLoadError("");
+        setNumberOfGuests(1);
 
         if (scheduleData.length > 0) {
           setSelectedSchedule(scheduleData[0]);
+        } else {
+          setSelectedSchedule(null);
         }
       } catch (err) {
-        setError(
+        if (cancelled) {
+          return;
+        }
+
+        setLoadError(
           err.message || "Unable to load tour details."
         );
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoadedTourId(tourId);
+        }
       }
     }
 
     fetchTourDetail();
-  }, [id, tourId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [invalidTourId, tourId]);
 
-  useEffect(() => {
-    if (!selectedSchedule) {
-      return;
-    }
-
-    const maxGuests = Math.max(
-      1,
-      Math.min(
-        tour?.max_guests ?? 1,
-        selectedSchedule.available_slots
-      )
-    );
-
-    setNumberOfGuests((current) =>
-      Math.min(current, maxGuests)
-    );
-  }, [selectedSchedule, tour]);
+  const loading = !invalidTourId && loadedTourId !== tourId;
+  const error = invalidTourId
+    ? "Invalid tour ID."
+    : loadedTourId === tourId
+      ? loadError
+      : "";
 
   if (loading) {
     return (

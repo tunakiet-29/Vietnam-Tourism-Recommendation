@@ -40,34 +40,72 @@ function Explore() {
   const [error, setError] = useState("");
 
   const fetchTours = useCallback(async () => {
-  try {
+    try {
+      const data = await getTours();
+      const toursWithImages = data.map((tour) => ({
+        ...tour,
+        image:
+          tour.image ||
+          destinationImages[tour.destination_id] ||
+          "",
+      }));
+
+      setTours(toursWithImages);
+      setError("");
+    } catch (err) {
+      setError(
+        err.message ||
+          "Unable to load tours. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    getTours()
+      .then((data) => {
+        if (!active) {
+          return;
+        }
+
+        const toursWithImages = data.map((tour) => ({
+          ...tour,
+          image:
+            tour.image ||
+            destinationImages[tour.destination_id] ||
+            "",
+        }));
+
+        setTours(toursWithImages);
+        setError("");
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message ||
+              "Unable to load tours. Please try again."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function retryFetchTours() {
     setLoading(true);
     setError("");
-
-    const data = await getTours();
-
-    const toursWithImages = data.map((tour) => ({
-      ...tour,
-      image:
-        tour.image ||
-        destinationImages[tour.destination_id] ||
-        "",
-    }));
-
-    setTours(toursWithImages);
-  } catch (err) {
-    setError(
-      err.message ||
-        "Unable to load tours. Please try again."
-    );
-  } finally {
-    setLoading(false);
+    fetchTours();
   }
-}, []);
-
-useEffect(() => {
-  fetchTours();
-}, [fetchTours]);
   const filteredTours = useMemo(() => {
     let result = tours;
 
@@ -240,7 +278,7 @@ useEffect(() => {
         {error && (
           <ApiErrorState
             message={error}
-            onRetry={fetchTours}
+            onRetry={retryFetchTours}
           />
         )}
 

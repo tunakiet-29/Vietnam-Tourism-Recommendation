@@ -11,26 +11,54 @@ function PopularDestinations() {
   const [error, setError] = useState("");
 
   const loadDestinations = useCallback(async () => {
-  try {
+    try {
+      const data = await getDestinations();
+      setDestinations(data.slice(0, 4));
+      setError("");
+    } catch (err) {
+      setError(
+        err.message ||
+          "Unable to load destinations. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    getDestinations()
+      .then((data) => {
+        if (active) {
+          setDestinations(data.slice(0, 4));
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message ||
+              "Unable to load destinations. Please try again."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function retryLoadDestinations() {
     setLoading(true);
     setError("");
-
-    const data = await getDestinations();
-
-    setDestinations(data.slice(0, 4));
-  } catch (err) {
-    setError(
-      err.message ||
-        "Unable to load destinations. Please try again."
-    );
-  } finally {
-    setLoading(false);
+    loadDestinations();
   }
-}, []);
-
-useEffect(() => {
-  loadDestinations();
-}, [loadDestinations]);
 
   return (
     <section className="bg-white">
@@ -77,7 +105,7 @@ useEffect(() => {
           <div className="mt-10">
             <ApiErrorState
               message={error}
-              onRetry={loadDestinations}
+              onRetry={retryLoadDestinations}
             />
           </div>
         )}

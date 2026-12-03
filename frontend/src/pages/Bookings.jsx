@@ -99,6 +99,37 @@ function getStatusConfig(status) {
   }
 }
 
+async function getEnrichedBookings() {
+  const bookingData = await getMyBookings();
+
+  return Promise.all(
+    bookingData.map(async (booking) => {
+      try {
+        const [tour, schedules] = await Promise.all([
+          getTourById(booking.tour_id),
+          getTourSchedules(booking.tour_id),
+        ]);
+
+        const schedule = schedules.find(
+          (item) => item.id === booking.schedule_id
+        );
+
+        return {
+          ...booking,
+          tour,
+          schedule: schedule || null,
+        };
+      } catch {
+        return {
+          ...booking,
+          tour: null,
+          schedule: null,
+        };
+      }
+    })
+  );
+}
+
 function Bookings() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -107,46 +138,20 @@ function Bookings() {
   const [loading, setLoading] = useState(true);
 
   const [error, setError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState(() =>
+    location.state?.bookingCreated
+      ? `Booking #${location.state.bookingId} created successfully.`
+      : ""
+  );
 
   const [cancellingId, setCancellingId] = useState(null);
   const [paymentLoadingId, setPaymentLoadingId] = useState(null);
 
   async function loadBookings() {
-    setLoading(true);
-    setError("");
-
     try {
-      const bookingData = await getMyBookings();
-
-      const enrichedBookings = await Promise.all(
-        bookingData.map(async (booking) => {
-          try {
-            const [tour, schedules] = await Promise.all([
-              getTourById(booking.tour_id),
-              getTourSchedules(booking.tour_id),
-            ]);
-
-            const schedule = schedules.find(
-              (item) => item.id === booking.schedule_id
-            );
-
-            return {
-              ...booking,
-              tour,
-              schedule: schedule || null,
-            };
-          } catch {
-            return {
-              ...booking,
-              tour: null,
-              schedule: null,
-            };
-          }
-        })
-      );
-
+      const enrichedBookings = await getEnrichedBookings();
       setBookings(enrichedBookings);
+      setError("");
     } catch (err) {
       setError(
         err.message ||
@@ -157,14 +162,43 @@ function Bookings() {
     }
   }
 
+  function reloadBookings() {
+    setLoading(true);
+    setError("");
+    return loadBookings();
+  }
+
   useEffect(() => {
-    loadBookings();
+    let active = true;
 
+    getEnrichedBookings()
+      .then((enrichedBookings) => {
+        if (active) {
+          setBookings(enrichedBookings);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message ||
+              "Unable to load your bookings. Please try again."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (location.state?.bookingCreated) {
-      setSuccessMessage(
-        `Booking #${location.state.bookingId} created successfully.`
-      );
-
       navigate("/bookings", {
         replace: true,
         state: {},
@@ -192,7 +226,7 @@ function Bookings() {
         `Booking #${bookingId} has been cancelled successfully.`
       );
 
-      await loadBookings();
+      await reloadBookings();
     } catch (err) {
       setError(
         err.message ||

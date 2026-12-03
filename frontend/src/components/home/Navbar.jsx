@@ -24,20 +24,17 @@ function Navbar() {
   const navigate = useNavigate();
 
   const [user, setUser] = useState(null);
-  const [loadingUser, setLoadingUser] = useState(true);
+  const [loadingUser, setLoadingUser] = useState(
+    isAuthenticated()
+  );
   const [profileOpen, setProfileOpen] = useState(false);
   const [managementOpen, setManagementOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [previousPathname, setPreviousPathname] = useState(
+    location.pathname
+  );
 
   async function loadUser() {
-    setLoadingUser(true);
-
-    if (!isAuthenticated()) {
-      setUser(null);
-      setLoadingUser(false);
-      return;
-    }
-
     try {
       const currentUser = await getMe();
       setUser(currentUser);
@@ -50,9 +47,36 @@ function Navbar() {
   }
 
   useEffect(() => {
-    loadUser();
+    let active = true;
+
+    if (isAuthenticated()) {
+      getMe()
+        .then((currentUser) => {
+          if (active) {
+            setUser(currentUser);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            logout();
+            setUser(null);
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setLoadingUser(false);
+          }
+        });
+    }
 
     const handleAuthChanged = () => {
+      if (!isAuthenticated()) {
+        setUser(null);
+        setLoadingUser(false);
+        return;
+      }
+
+      setLoadingUser(true);
       loadUser();
     };
 
@@ -63,14 +87,16 @@ function Navbar() {
         "auth-changed",
         handleAuthChanged
       );
+      active = false;
     };
   }, []);
 
-  useEffect(() => {
+  if (previousPathname !== location.pathname) {
+    setPreviousPathname(location.pathname);
     setProfileOpen(false);
     setManagementOpen(false);
     setMobileOpen(false);
-  }, [location.pathname]);
+  }
 
   function handleLogout() {
     logout();
@@ -146,7 +172,7 @@ function Navbar() {
             onClick={() =>
               handleProtectedRoute("/recommendations")
             }
-            className={navLinkClass("/recommendations")}
+            className={`${navLinkClass("/recommendations")} cursor-pointer`}
           >
             Recommendations
           </button>
@@ -222,7 +248,7 @@ function Navbar() {
           <button
             type="button"
             onClick={() => handleProtectedRoute("/bookings")}
-            className={navLinkClass("/bookings")}
+            className={`${navLinkClass("/bookings")} cursor-pointer`}
           >
             My Bookings
           </button>
@@ -386,7 +412,7 @@ function Navbar() {
               onClick={() =>
                 handleProtectedRoute("/recommendations")
               }
-              className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm text-white/80 transition hover:bg-white/10 hover:text-white"
+              className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-4 py-3 text-left text-sm text-white/80 transition hover:bg-white/10 hover:text-white"
             >
               <Heart size={17} />
               Recommendations
@@ -395,7 +421,7 @@ function Navbar() {
             <button
               type="button"
               onClick={() => handleProtectedRoute("/bookings")}
-              className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm text-white/80 transition hover:bg-white/10 hover:text-white"
+              className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-4 py-3 text-left text-sm text-white/80 transition hover:bg-white/10 hover:text-white"
             >
               <CalendarDays size={17} />
               My Bookings

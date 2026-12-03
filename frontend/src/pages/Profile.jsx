@@ -23,30 +23,60 @@ function Profile() {
   const [error, setError] = useState("");
 
   const loadProfile = useCallback(async () => {
-  try {
+    try {
+      const [userData, bookingData] = await Promise.all([
+        getMe(),
+        getMyBookings(),
+      ]);
+
+      setUser(userData);
+      setBookings(bookingData);
+      setError("");
+    } catch (err) {
+      setError(
+        err.message ||
+          "Unable to load your profile. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    Promise.all([getMe(), getMyBookings()])
+      .then(([userData, bookingData]) => {
+        if (active) {
+          setUser(userData);
+          setBookings(bookingData);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message ||
+              "Unable to load your profile. Please try again."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function retryLoadProfile() {
     setLoading(true);
     setError("");
-
-    const [userData, bookingData] = await Promise.all([
-      getMe(),
-      getMyBookings(),
-    ]);
-
-    setUser(userData);
-    setBookings(bookingData);
-  } catch (err) {
-    setError(
-      err.message ||
-        "Unable to load your profile. Please try again."
-    );
-  } finally {
-    setLoading(false);
+    loadProfile();
   }
-}, []);
-
-useEffect(() => {
-  loadProfile();
-}, [loadProfile]);
 
   const completedBookings = bookings.filter(
     (booking) => booking.status?.toUpperCase() === "COMPLETED"
@@ -119,7 +149,7 @@ useEffect(() => {
           <ApiErrorState
             title="Unable to load your profile"
             message={error}
-            onRetry={loadProfile}
+            onRetry={retryLoadProfile}
           />
         </div>
       </div>

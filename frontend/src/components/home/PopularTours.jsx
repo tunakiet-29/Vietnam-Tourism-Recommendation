@@ -11,47 +11,94 @@ function PopularTours() {
   const [error, setError] = useState("");
 
   const fetchTours = useCallback(async () => {
-  try {
+    try {
+      const data = await getTours();
+
+      const popularDestinationIds = [
+        "da-nang",
+        "phu-quoc",
+        "da-lat",
+      ];
+
+      const selectedTours = popularDestinationIds
+        .map((destinationId) =>
+          data.find(
+            (tour) => tour.destination_id === destinationId
+          )
+        )
+        .filter(Boolean)
+        .map((tour) => ({
+          ...tour,
+          image:
+            destinationImages[tour.destination_id] || "",
+        }));
+
+      setTours(selectedTours);
+      setError("");
+    } catch (err) {
+      setError(
+        err.message ||
+          "Unable to load popular tours. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    getTours()
+      .then((data) => {
+        if (!active) {
+          return;
+        }
+
+        const popularDestinationIds = [
+          "da-nang",
+          "phu-quoc",
+          "da-lat",
+        ];
+        const selectedTours = popularDestinationIds
+          .map((destinationId) =>
+            data.find(
+              (tour) => tour.destination_id === destinationId
+            )
+          )
+          .filter(Boolean)
+          .map((tour) => ({
+            ...tour,
+            image:
+              destinationImages[tour.destination_id] || "",
+          }));
+
+        setTours(selectedTours);
+        setError("");
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message ||
+              "Unable to load popular tours. Please try again."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function retryFetchTours() {
     setLoading(true);
     setError("");
-
-    const data = await getTours();
-
-    // Keep the same 3 destinations shown in the current homepage.
-    const popularDestinationIds = [
-      "da-nang",
-      "phu-quoc",
-      "da-lat",
-    ];
-
-    const selectedTours = popularDestinationIds
-      .map((destinationId) =>
-        data.find(
-          (tour) =>
-            tour.destination_id === destinationId,
-        ),
-      )
-      .filter(Boolean)
-      .map((tour) => ({
-        ...tour,
-        image:
-          destinationImages[tour.destination_id] || "",
-      }));
-
-    setTours(selectedTours);
-  } catch (err) {
-    setError(
-      err.message ||
-        "Unable to load popular tours. Please try again.",
-    );
-  } finally {
-    setLoading(false);
+    fetchTours();
   }
-}, []);
-
-useEffect(() => {
-  fetchTours();
-}, [fetchTours]);
 
   return (
     <section className="mx-auto w-[calc(100%-40px)] max-w-7xl py-24 lg:w-[calc(100%-80px)] lg:py-32">
@@ -94,7 +141,7 @@ useEffect(() => {
           <ApiErrorState
             title="Unable to load popular tours"
             message={error}
-              onRetry={fetchTours}
+            onRetry={retryFetchTours}
           />
         </div>
       )}

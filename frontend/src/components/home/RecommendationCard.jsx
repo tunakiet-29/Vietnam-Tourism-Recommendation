@@ -1,4 +1,4 @@
-import { ArrowRight, TrendingUp } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { destinationImages } from "../../data/destinationImages";
@@ -40,14 +40,6 @@ function RecommendationCard({
           #{index + 1}
         </div>
 
-        {/* Score */}
-        <div className="absolute bottom-4 left-4 flex items-center gap-2 text-white">
-          <TrendingUp size={15} strokeWidth={2} />
-
-          <span className="text-xs font-medium">
-            Score {recommendation.score.toFixed(4)}
-          </span>
-        </div>
       </div>
 
       {/* Content */}

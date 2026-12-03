@@ -37,26 +37,54 @@ function Recommendations() {
   const [error, setError] = useState("");
 
   const loadRecommendations = useCallback(async () => {
-  try {
+    try {
+      const result = await getMyRecommendations();
+      setData(result);
+      setError("");
+    } catch (err) {
+      setError(
+        err.message ||
+          "Unable to load your recommendations. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    getMyRecommendations()
+      .then((result) => {
+        if (active) {
+          setData(result);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message ||
+              "Unable to load your recommendations. Please try again."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function retryLoadRecommendations() {
     setLoading(true);
     setError("");
-
-    const result = await getMyRecommendations();
-
-    setData(result);
-  } catch (err) {
-    setError(
-      err.message ||
-        "Unable to load your recommendations. Please try again."
-    );
-  } finally {
-    setLoading(false);
+    loadRecommendations();
   }
-}, []);
-
-useEffect(() => {
-  loadRecommendations();
-}, [loadRecommendations]);
 
   if (loading) {
     return (
@@ -119,7 +147,7 @@ useEffect(() => {
             <ApiErrorState
               title="Unable to load recommendations"
               message={error}
-              onRetry={loadRecommendations}
+              onRetry={retryLoadRecommendations}
             />
           </div>
         </div>

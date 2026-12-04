@@ -31,10 +31,11 @@ Vietinerary is a full-stack tourism platform for discovering Vietnamese destinat
 
 - Manage tours, including creating and editing tour information and changing tour availability.
 - Review bookings, filter booking records, and mark eligible bookings as completed.
+- Select the recommendation method used globally by the application.
 
 ### 🤖 Recommendation and model training
 
-- Generate recommendations with FP-Growth frequent itemsets and suffix-pattern backoff.
+- Let admins choose the system-wide recommendation method: Euclidean nearest patterns or full-history matching with weighted combination fallback.
 - Rank candidate destinations deterministically and exclude destinations already present in the travel history.
 - Load the active model checkpoint into memory rather than rerunning FP-Growth for every recommendation request.
 - Attempt model retraining at application startup and then hourly.
@@ -189,7 +190,7 @@ The model training service reads the notebook dataset pickle, which must contain
 At startup, and approximately once per hour while the backend process is running, the application attempts to:
 
 1. Load the notebook pickle dataset and live transactions.
-2. Mine frequent itemsets using the model's configured FP-Growth parameters.
+2. Mine frequent itemsets with the notebook settings (`min_support=0.005`, maximum itemset length 5) and encode them in the fixed 10-destination order. The admin-selected method then uses either Euclidean nearest patterns or complete-history matching with weighted shorter-combination fallback.
 3. Validate the generated checkpoint.
 4. Atomically replace the checkpoint and activate the new model in memory.
 
@@ -218,6 +219,7 @@ The complete interactive schema is available at `/docs` while the backend is run
 | `GET` | `/api/v1/payments/{txn_ref}` | Check payment status |
 | `GET`, `POST`, `PUT`, `PATCH` | `/api/v1/admin/tours/...` | Admin tour operations |
 | `GET`, `PATCH` | `/api/v1/admin/bookings/...` | Admin booking operations |
+| `GET`, `PUT` | `/api/v1/admin/recommendation-settings/method` | Read or change the globally active recommendation method (admin only) |
 | `GET` | `/api/v1/recommendations/me` | Get recommendations using the authenticated travel history |
 
 Most `/api/v1` endpoints require authentication. Administrative endpoints also require an administrator account.

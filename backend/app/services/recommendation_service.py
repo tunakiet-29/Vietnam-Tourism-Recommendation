@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import pickle
 import shutil
+from itertools import combinations
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -311,6 +312,188 @@ def recommend_fpgrowth(
         "pattern_length": len(closest_pattern),
         "fallback": False,
         "recommendations": recommendations,
+    }
+
+
+def recommend_fpgrowth_fallback(
+    history: list[str],
+    top_k: int = 5,
+) -> dict[str, Any]:
+    """
+    Match the complete history first, then all shorter combinations.
+
+    Shorter patterns contribute proportionally to their length relative to
+    the complete history, matching the demo notebook's ranking policy.
+    """
+    cleaned_history = list(
+        dict.fromkeys(
+            item.strip()
+            for item in history
+            if isinstance(item, str) and item.strip()
+        )
+    )
+    if not cleaned_history:
+        return {
+            "status": "NO_INPUT",
+            "history": [],
+            "pattern_used": [],
+            "pattern_length": 0,
+            "fallback": False,
+            "patterns_used": [],
+            "matched_itemsets": [],
+            "recommendations": [],
+        }
+
+    unknown_destinations = sorted(
+        set(cleaned_history) - set(DESTINATIONS)
+    )
+    if unknown_destinations:
+        raise ValueError(
+            f"Unknown destinations in history: {unknown_destinations}"
+        )
+
+    history_set = set(cleaned_history)
+    with _MODEL_LOCK:
+        itemsets = FPGROWTH_FILTERED
+
+    def find_matches(pattern: list[str]) -> list[dict[str, Any]]:
+        pattern_set = set(pattern)
+        matched_rows: list[dict[str, Any]] = []
+
+        for _, row in itemsets.iterrows():
+            items = parse_itemset(str(row["itemset"]))
+            if pattern_set.issubset(items) and len(items) > len(pattern_set):
+                matched_rows.append(
+                    {
+                        "itemset": str(row["itemset"]),
+                        "items": items,
+                        "support": float(row["support"]),
+                        "user_count": int(row["user_count"]),
+                        "pattern": pattern,
+                    }
+                )
+        return matched_rows
+
+    def rank_candidates(
+        pattern_matches: list[tuple[list[str], list[dict[str, Any]]]],
+        *,
+        fallback: bool,
+    ) -> dict[str, Any] | None:
+        candidate_records: list[dict[str, Any]] = []
+        matched_itemsets: list[dict[str, Any]] = []
+
+        for pattern, matched_rows in pattern_matches:
+            pattern_weight = len(pattern) / len(cleaned_history)
+            for row in matched_rows:
+                matched_itemsets.append(
+                    {
+                        "itemset": row["itemset"],
+                        "pattern": row["pattern"],
+                        "support": row["support"],
+                        "user_count": row["user_count"],
+                    }
+                )
+
+                for destination in row["items"] - history_set:
+                    candidate_records.append(
+                        {
+                            "destination": destination,
+                            "weighted_support": (
+                                row["support"] * pattern_weight
+                            ),
+                            "support": row["support"],
+                            "source_itemset": row["itemset"],
+                            "pattern_length": len(pattern),
+                        }
+                    )
+
+        if not candidate_records:
+            return None
+
+        candidate_frame = pd.DataFrame(candidate_records)
+        recommendations_frame = (
+            candidate_frame.groupby("destination", as_index=False)
+            .agg(
+                score=("weighted_support", "sum"),
+                matched_pattern_count=("source_itemset", "count"),
+                max_support=("support", "max"),
+                max_pattern_length=("pattern_length", "max"),
+            )
+            .sort_values(
+                by=[
+                    "score",
+                    "matched_pattern_count",
+                    "max_support",
+                    "max_pattern_length",
+                    "destination",
+                ],
+                ascending=[False, False, False, False, True],
+                kind="mergesort",
+            )
+            .head(top_k)
+            .reset_index(drop=True)
+        )
+        recommendations = [
+            {
+                "destination": str(row.destination),
+                "score": float(row.score),
+                "matched_pattern_count": int(row.matched_pattern_count),
+                "max_support": float(row.max_support),
+                "max_pattern_length": int(row.max_pattern_length),
+            }
+            for row in recommendations_frame.itertuples(index=False)
+        ]
+        patterns_used = [pattern for pattern, _ in pattern_matches]
+        return {
+            "status": "SUCCESS",
+            "history": cleaned_history,
+            "pattern_used": patterns_used[0] if patterns_used else [],
+            "pattern_length": max(
+                (len(pattern) for pattern in patterns_used),
+                default=0,
+            ),
+            "fallback": fallback,
+            "patterns_used": patterns_used,
+            "matched_itemsets": matched_itemsets,
+            "recommendations": recommendations,
+        }
+
+    full_matches = find_matches(cleaned_history)
+    if full_matches:
+        result = rank_candidates(
+            [(cleaned_history, full_matches)],
+            fallback=False,
+        )
+        if result is not None:
+            return result
+
+    fallback_matches: list[
+        tuple[list[str], list[dict[str, Any]]]
+    ] = []
+    for pattern_length in range(len(cleaned_history) - 1, 1, -1):
+        for pattern_tuple in combinations(cleaned_history, pattern_length):
+            pattern = list(pattern_tuple)
+            matched_rows = find_matches(pattern)
+            if matched_rows:
+                fallback_matches.append((pattern, matched_rows))
+
+    if fallback_matches:
+        result = rank_candidates(
+            fallback_matches,
+            fallback=True,
+        )
+        if result is not None:
+            return result
+
+    return {
+        "status": "NO_RECOMMENDATION",
+        "history": cleaned_history,
+        "pattern_used": [],
+        "pattern_length": 0,
+        "fallback": True,
+        "patterns_used": [],
+        "matched_itemsets": [],
+        "recommendations": [],
     }
 
 

@@ -1,6 +1,10 @@
 
 import { NavLink } from "react-router-dom";
-import { ClipboardList, MapPinned } from "lucide-react";
+import {
+  ClipboardList,
+  MapPinned,
+  SlidersHorizontal,
+} from "lucide-react";
 
 const adminLinks = [
   {
@@ -12,6 +16,11 @@ const adminLinks = [
     to: "/admin/bookings",
     label: "Booking Management",
     Icon: ClipboardList,
+  },
+  {
+    to: "/admin/recommendation-settings",
+    label: "Recommendation Method",
+    Icon: SlidersHorizontal,
   },
 ];
 

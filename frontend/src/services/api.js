@@ -197,6 +197,26 @@ export async function completeAdminBooking(bookingId) {
   });
 }
 
+export async function getAdminRecommendationMethod() {
+  return apiRequest(
+    "/admin/recommendation-settings/method",
+    {
+      authenticated: true,
+    }
+  );
+}
+
+export async function updateAdminRecommendationMethod(method) {
+  return apiRequest(
+    "/admin/recommendation-settings/method",
+    {
+      method: "PUT",
+      body: { method },
+      authenticated: true,
+    }
+  );
+}
+
 export async function getAdminTours(filters = {}) {
   const searchParams = new URLSearchParams();
 

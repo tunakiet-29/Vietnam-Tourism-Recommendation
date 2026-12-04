@@ -21,11 +21,14 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services.booking_service import expire_pending_bookings
 from app.routes.admin_tour import router as admin_tour_router
+from app.routes.admin_recommendation_settings import (
+    router as admin_recommendation_settings_router,
+)
 from app.services.model_training_service import (
     retrain_model_from_database,
 )
 logger = logging.getLogger(__name__)
-FPGROWTH_RETRAIN_INTERVAL_SECONDS = 60 * 60
+FPGROWTH_RETRAIN_INTERVAL_SECONDS = 60*60  # 1 hour
 
 async def fpgrowth_retraining_task() -> None:
     """
@@ -102,7 +105,7 @@ async def lifespan(*_: FastAPI):
 app = FastAPI(
     title="Vietnam Tourism Recommendation API",
     version="1.0.0",
-    description="FP-Growth recommendation service with suffix pattern backoff.",
+    description="FP-Growth recommendation service with an admin-selectable method.",
     lifespan=lifespan,
 )
 
@@ -129,6 +132,7 @@ app.include_router(tour_router)
 app.include_router(booking_router)
 app.include_router(payment_router)
 app.include_router(admin_tour_router)
+app.include_router(admin_recommendation_settings_router)
 
 @app.get("/health")
 def health() -> dict[str, str]:

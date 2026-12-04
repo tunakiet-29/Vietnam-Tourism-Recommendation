@@ -15,6 +15,14 @@ class RecommendationItem(BaseModel):
     score: float
     matched_pattern_count: int
     max_support: float
+    max_pattern_length: int | None = None
+
+
+class MatchedItemset(BaseModel):
+    itemset: str
+    pattern: list[str]
+    support: float
+    user_count: int
 
 
 class RecommendationResponse(BaseModel):
@@ -25,3 +33,5 @@ class RecommendationResponse(BaseModel):
     pattern_length: int
     fallback: bool
     recommendations: list[RecommendationItem]
+    patterns_used: list[list[str]] = Field(default_factory=list)
+    matched_itemsets: list[MatchedItemset] = Field(default_factory=list)

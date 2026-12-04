@@ -15,7 +15,11 @@ from app.schemas.recommendation import (
 from app.services.destination_service import get_destinations
 from app.services.recommendation_service import (
     get_model_info,
-    recommend_fpgrowth,
+)
+from app.services.recommendation_settings_service import (
+    get_recommendation_method,
+    recommend_with_active_method,
+    serialize_recommendation_method,
 )
 from app.services.travel_history_service import get_user_travel_history
 
@@ -34,8 +38,14 @@ def health() -> dict[str, str]:
 
 
 @router.get("/model-info")
-def model_info() -> dict[str, Any]:
-    return get_model_info()
+def model_info(
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    result = get_model_info()
+    result["recommendation_method"] = serialize_recommendation_method(
+        get_recommendation_method(db)
+    )
+    return result
 
 
 @router.get("/destinations")
@@ -57,9 +67,11 @@ def list_destinations(
 )
 def recommend(
     request: RecommendationRequest,
+    db: Session = Depends(get_db),
 ) -> RecommendationResponse:
     try:
-        result = recommend_fpgrowth(
+        result = recommend_with_active_method(
+            db,
             request.history,
             request.top_k,
         )
@@ -71,7 +83,6 @@ def recommend(
         ) from exc
 
     return RecommendationResponse(
-        algorithm="FP-Growth",
         **result,
     )
 
@@ -89,7 +100,8 @@ def recommend_for_current_user(
     )
 
     try:
-        result = recommend_fpgrowth(
+        result = recommend_with_active_method(
+            db,
             history,
             5,
         )
@@ -100,6 +112,5 @@ def recommend_for_current_user(
         ) from exc
 
     return RecommendationResponse(
-        algorithm="FP-Growth",
         **result,
     )

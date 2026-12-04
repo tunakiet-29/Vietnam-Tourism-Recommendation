@@ -17,6 +17,7 @@ import PaymentResult from "./pages/PaymentResult";
 import AdminLogin from "./pages/AdminLogin";
 import AdminBookings from "./pages/AdminBookings";
 import AdminTours from "./pages/AdminTours";
+import AdminRecommendationSettings from "./pages/AdminRecommendationSettings";
 import NotFound from "./pages/NotFound";
 
 function App() {
@@ -65,6 +66,10 @@ function App() {
           <Route
             path="/admin/bookings"
             element={<AdminBookings />}
+          />
+          <Route
+            path="/admin/recommendation-settings"
+            element={<AdminRecommendationSettings />}
           />
         </Route>
 

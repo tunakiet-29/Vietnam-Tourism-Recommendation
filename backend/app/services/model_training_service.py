@@ -22,6 +22,7 @@ from app.services.recommendation_service import (
     CHECKPOINT_PATH,
     DESTINATIONS,
     load_checkpoint,
+    parse_itemset,
     reload_checkpoint,
 )
 
@@ -252,13 +253,18 @@ def build_frequent_itemsets(
     transaction_count = len(normalized_transactions)
 
     for _, row in frequent_itemsets.iterrows():
-        items = sorted(str(item) for item in row["itemsets"])
+        items = set(row["itemsets"])
+        ordered_items = [
+            destination
+            for destination in DESTINATIONS
+            if destination in items
+        ]
         support = float(row["support"])
 
         records.append(
             {
-                "itemset": "{" + ", ".join(items) + "}",
-                "itemset_length": len(items),
+                "itemset": " | ".join(ordered_items),
+                "itemset_length": len(ordered_items),
                 "support": support,
                 "user_count": int(
                     round(support * transaction_count)
@@ -290,8 +296,7 @@ def build_pattern_vectors(itemsets: pd.DataFrame) -> list[list[int]]:
     """Encode each mined itemset with the notebook's fixed destination order."""
     vectors: list[list[int]] = []
     for itemset in itemsets["itemset"]:
-        value = str(itemset).strip().strip("{}")
-        items = {item.strip() for item in value.split(",") if item.strip()}
+        items = parse_itemset(str(itemset))
         vectors.append([int(destination in items) for destination in DESTINATIONS])
     return vectors
 
@@ -349,7 +354,7 @@ def save_checkpoint_atomically(
 
 def retrain_model_from_database() -> dict[str, Any]:
     """
-    Rebuild the FP-Growth model from the base CSV plus live completed
+    Rebuild the FP-Growth model from the notebook pickle and live completed
     bookings, then atomically save and activate the new checkpoint.
     """
     previous_checkpoint = load_checkpoint()

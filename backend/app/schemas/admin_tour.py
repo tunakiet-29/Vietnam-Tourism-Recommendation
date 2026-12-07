@@ -3,7 +3,19 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+
+TourType = Literal[
+    "Family",
+    "City Break",
+    "Adventure",
+    "Beach",
+    "Cultural",
+    "Foodie",
+]
 
 
 class AdminTourCreate(BaseModel):
@@ -14,6 +26,7 @@ class AdminTourCreate(BaseModel):
         min_length=1,
         max_length=50,
     )
+    tour_type: TourType | None = None
     duration_days: int = Field(..., gt=0)
     price: Decimal = Field(..., ge=0)
     max_guests: int = Field(..., gt=0)
@@ -31,6 +44,7 @@ class AdminTourUpdate(BaseModel):
         min_length=1,
         max_length=50,
     )
+    tour_type: TourType | None = None
     duration_days: int = Field(..., gt=0)
     price: Decimal = Field(..., ge=0)
     max_guests: int = Field(..., gt=0)
@@ -49,6 +63,7 @@ class AdminTourResponse(BaseModel):
     title: str
     description: str
     destination_id: str
+    tour_type: str | None
     destination_name: str | None
     duration_days: int
     price: Decimal

@@ -9,6 +9,9 @@ from app.schemas.recommendation import (
 from app.services.recommendation_settings_service import (
     recommend_with_active_method,
 )
+from app.services.ml_destination_recommendation_service import (
+    MLModelUnavailableError,
+)
 
 
 router = APIRouter(
@@ -27,7 +30,23 @@ def recommend(
             db,
             request.history,
             request.top_k,
+            ml_features=(
+                request.ml_features.model_dump()
+                if request.ml_features is not None
+                else None
+            ),
         )
+
+    except MLModelUnavailableError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=500,

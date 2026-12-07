@@ -4,15 +4,18 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock3,
+  Loader2,
   Mail,
   User,
   XCircle,
+  Save,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import {
   getMe,
-  getMyBookings
+  getMyBookings,
+  updateMyCustomerSegment,
 } from "../services/api";
 import ApiErrorState from "../components/ApiErrorState";
 function Profile() {
@@ -21,6 +24,10 @@ function Profile() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [selectedSegment, setSelectedSegment] = useState("");
+  const [savingSegment, setSavingSegment] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+  const [segmentError, setSegmentError] = useState("");
 
   const loadProfile = useCallback(async () => {
     try {
@@ -30,6 +37,7 @@ function Profile() {
       ]);
 
       setUser(userData);
+      setSelectedSegment(userData.cust_segment || "");
       setBookings(bookingData);
       setError("");
     } catch (err) {
@@ -49,6 +57,7 @@ function Profile() {
       .then(([userData, bookingData]) => {
         if (active) {
           setUser(userData);
+          setSelectedSegment(userData.cust_segment || "");
           setBookings(bookingData);
           setError("");
         }
@@ -76,6 +85,26 @@ function Profile() {
     setLoading(true);
     setError("");
     loadProfile();
+  }
+
+  async function saveSegment() {
+    setSavingSegment(true);
+    setSegmentError("");
+    setSuccessMessage("");
+    try {
+      const updatedUser = await updateMyCustomerSegment(
+        selectedSegment
+      );
+      setUser(updatedUser);
+      setSelectedSegment(updatedUser.cust_segment || "");
+      setSuccessMessage("Customer segment saved.");
+    } catch (err) {
+      setSegmentError(
+        err.message || "Unable to update your customer segment."
+      );
+    } finally {
+      setSavingSegment(false);
+    }
   }
 
   const completedBookings = bookings.filter(
@@ -225,6 +254,63 @@ function Profile() {
                 <span className="text-sm font-semibold text-zinc-800">
                   #{user?.id}
                 </span>
+              </div>
+              <div className="mt-6 border-t border-zinc-100 pt-6">
+                <label className="block">
+                  <span className="text-sm font-semibold text-zinc-800">
+                    Customer segment
+                  </span>
+                  <span className="mt-1 block text-xs leading-5 text-zinc-500">
+                    Used as an optional input by the ML recommendation method.
+                  </span>
+                  <select
+                    value={selectedSegment}
+                    onChange={(event) => {
+                      setSelectedSegment(event.target.value);
+                      setSegmentError("");
+                      setSuccessMessage("");
+                    }}
+                    className="mt-3 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-700 outline-none focus:border-[#df6951]"
+                  >
+                    <option value="">Not specified</option>
+                    {[
+                      "Student",
+                      "Family",
+                      "Corporate",
+                      "Young Professional",
+                    ].map((segment) => (
+                      <option key={segment} value={segment}>
+                        {segment}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={saveSegment}
+                  disabled={
+                    savingSegment ||
+                    selectedSegment === (user?.cust_segment || "")
+                  }
+                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#df6951] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#cd5b45] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {savingSegment ? (
+                    <Loader2 className="animate-spin" size={16} />
+                  ) : (
+                    <Save size={16} />
+                  )}
+                  Save segment
+                </button>
+                {segmentError && (
+                  <p className="mt-2 text-sm text-red-600" role="alert">
+                    {segmentError}
+                  </p>
+                )}
+                {successMessage && (
+                  <p className="mt-2 text-sm text-emerald-700" role="status">
+                    {successMessage}
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center justify-between">

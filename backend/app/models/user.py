@@ -46,6 +46,11 @@ class User(Base):
         nullable=False,
     )
 
+    cust_segment: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=datetime.utcnow,

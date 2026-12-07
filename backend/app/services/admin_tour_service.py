@@ -51,6 +51,7 @@ def _serialize_admin_tour(
         "title": tour.title,
         "description": tour.description,
         "destination_id": tour.destination_id,
+        "tour_type": tour.tour_type,
         "destination_name": (
             destination.name
             if destination is not None
@@ -122,6 +123,7 @@ def create_admin_tour(
         title=tour_data.title.strip(),
         description=tour_data.description.strip(),
         destination_id=tour_data.destination_id,
+        tour_type=tour_data.tour_type,
         duration_days=tour_data.duration_days,
         price=tour_data.price,
         max_guests=tour_data.max_guests,
@@ -158,6 +160,7 @@ def update_admin_tour(
         title=tour_data.title.strip(),
         description=tour_data.description.strip(),
         destination_id=tour_data.destination_id,
+        tour_type=tour_data.tour_type,
         duration_days=tour_data.duration_days,
         price=tour_data.price,
         max_guests=tour_data.max_guests,

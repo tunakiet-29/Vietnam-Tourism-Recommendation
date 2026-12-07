@@ -13,6 +13,7 @@ class TourListItem(BaseModel):
     title: str
     description: str
     destination_id: str
+    tour_type: str | None = None
     destination_name: str | None
     duration_days: int
     price: Decimal

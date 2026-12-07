@@ -31,6 +31,7 @@ def list_tours(
                 "title": tour.title,
                 "description": tour.description,
                 "destination_id": tour.destination_id,
+                "tour_type": tour.tour_type,
                 "destination_name": (
                     destination.name
                     if destination is not None
@@ -75,6 +76,7 @@ def get_tour_detail(
         "title": tour.title,
         "description": tour.description,
         "destination_id": tour.destination_id,
+        "tour_type": tour.tour_type,
         "destination_name": (
             destination.name
             if destination is not None

@@ -9,6 +9,7 @@ from app.schemas.user import (
     TokenResponse,
     UserCreate,
     UserResponse,
+    UserSegmentUpdate,
 )
 from app.services.auth_service import (
     login_user,
@@ -75,4 +76,19 @@ def login(
 def get_me(
     current_user: User = Depends(get_current_user),
 ) -> UserResponse:
+    return UserResponse.model_validate(current_user)
+
+
+@router.patch(
+    "/me/segment",
+    response_model=UserResponse,
+)
+def update_my_segment(
+    request: UserSegmentUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserResponse:
+    current_user.cust_segment = request.cust_segment
+    db.commit()
+    db.refresh(current_user)
     return UserResponse.model_validate(current_user)

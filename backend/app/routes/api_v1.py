@@ -21,6 +21,9 @@ from app.services.recommendation_settings_service import (
     recommend_with_active_method,
     serialize_recommendation_method,
 )
+from app.services.ml_destination_recommendation_service import (
+    MLModelUnavailableError,
+)
 from app.services.travel_history_service import get_user_travel_history
 
 router = APIRouter(
@@ -74,8 +77,23 @@ def recommend(
             db,
             request.history,
             request.top_k,
+            ml_features=(
+                request.ml_features.model_dump()
+                if request.ml_features is not None
+                else None
+            ),
         )
 
+    except MLModelUnavailableError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=500,
@@ -104,7 +122,18 @@ def recommend_for_current_user(
             db,
             history,
             5,
+            user_id=current_user.id,
         )
+    except MLModelUnavailableError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=500,

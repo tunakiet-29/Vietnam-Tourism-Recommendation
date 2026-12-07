@@ -4,12 +4,17 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.user import User
-from app.schemas.booking import BookingCreate, BookingResponse
+from app.schemas.booking import (
+    BookingCreate,
+    BookingResponse,
+    BookingSatisfactionUpdate,
+)
 from app.services.booking_service import (
     cancel_user_booking,
     create_user_booking,
     get_user_booking_detail,
     get_user_bookings,
+    update_user_booking_satisfaction,
 )
 
 
@@ -101,6 +106,32 @@ def cancel_booking(
             db,
             current_user.id,
             booking_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        ) from exc
+
+    return BookingResponse.model_validate(booking)
+
+
+@router.patch(
+    "/{booking_id}/satisfaction",
+    response_model=BookingResponse,
+)
+def rate_booking(
+    booking_id: int,
+    request: BookingSatisfactionUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BookingResponse:
+    try:
+        booking = update_user_booking_satisfaction(
+            db,
+            current_user.id,
+            booking_id,
+            request.satisfaction,
         )
     except ValueError as exc:
         raise HTTPException(

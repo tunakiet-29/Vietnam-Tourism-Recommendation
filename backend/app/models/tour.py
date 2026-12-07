@@ -35,6 +35,11 @@ class Tour(Base):
         index=True,
     )
 
+    tour_type: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+
     duration_days: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

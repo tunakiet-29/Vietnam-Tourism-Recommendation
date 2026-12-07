@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     fpgrowth_training_dataset_path: str = (
         "data/processed/Vietnam_TourBookings_Filtered_V1_Checkpoint.pkl"
     )
+    ml_destination_model_path: str = (
+        "models/selected_destination_model.pkl"
+    )
     cors_origins: str = (
         "http://localhost:5173,"
         "http://127.0.0.1:5173"

@@ -73,6 +73,7 @@ def create_admin_tour(
     title: str,
     description: str,
     destination_id: str,
+    tour_type: str | None,
     duration_days: int,
     price: Decimal,
     max_guests: int,
@@ -82,6 +83,7 @@ def create_admin_tour(
         title=title,
         description=description,
         destination_id=destination_id,
+        tour_type=tour_type,
         duration_days=duration_days,
         price=price,
         max_guests=max_guests,
@@ -105,6 +107,7 @@ def update_admin_tour(
     title: str,
     description: str,
     destination_id: str,
+    tour_type: str | None,
     duration_days: int,
     price: Decimal,
     max_guests: int,
@@ -113,6 +116,7 @@ def update_admin_tour(
     tour.title = title
     tour.description = description
     tour.destination_id = destination_id
+    tour.tour_type = tour_type
     tour.duration_days = duration_days
     tour.price = price
     tour.max_guests = max_guests

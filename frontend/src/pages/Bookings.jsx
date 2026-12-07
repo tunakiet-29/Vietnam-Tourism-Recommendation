@@ -21,6 +21,7 @@ import {
   getMyBookings,
   getTourById,
   getTourSchedules,
+  rateBooking,
 } from "../services/api";
 
 import { destinationImages } from "../data/destinationImages";
@@ -146,6 +147,8 @@ function Bookings() {
 
   const [cancellingId, setCancellingId] = useState(null);
   const [paymentLoadingId, setPaymentLoadingId] = useState(null);
+  const [ratingSavingId, setRatingSavingId] = useState(null);
+  const [ratingValues, setRatingValues] = useState({});
 
   async function loadBookings() {
     try {
@@ -251,6 +254,27 @@ function Bookings() {
           "Unable to start the payment. Please try again."
       );
       setPaymentLoadingId(null);
+    }
+  }
+
+  async function handleRateBooking(bookingId) {
+    const satisfaction = Number(ratingValues[bookingId]);
+    if (!Number.isFinite(satisfaction) || satisfaction < 1 || satisfaction > 5) {
+      setError("Choose a rating from 1 to 5.");
+      return;
+    }
+
+    setRatingSavingId(bookingId);
+    setError("");
+    setSuccessMessage("");
+    try {
+      await rateBooking(bookingId, satisfaction);
+      setSuccessMessage(`Rating saved for booking #${bookingId}.`);
+      await reloadBookings();
+    } catch (err) {
+      setError(err.message || "Unable to save your rating.");
+    } finally {
+      setRatingSavingId(null);
     }
   }
 
@@ -478,6 +502,52 @@ function Bookings() {
                         </p>
                       </div>
                     </div>
+
+                    {booking.status === "COMPLETED" && (
+                      <div className="mt-5 rounded-xl border border-zinc-100 bg-zinc-50 p-4">
+                        <label className="block">
+                          <span className="text-sm font-semibold text-zinc-800">
+                            Your satisfaction (1–5)
+                          </span>
+                          <select
+                            value={
+                              ratingValues[booking.id] ??
+                              booking.satisfaction ??
+                              ""
+                            }
+                            onChange={(event) =>
+                              setRatingValues((current) => ({
+                                ...current,
+                                [booking.id]: event.target.value,
+                              }))
+                            }
+                            className="mt-2 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-700"
+                          >
+                            <option value="">Select a rating</option>
+                            {[1, 2, 3, 4, 5].map((score) => (
+                              <option key={score} value={score}>
+                                {score} / 5
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => handleRateBooking(booking.id)}
+                          disabled={
+                            ratingSavingId === booking.id ||
+                            !(ratingValues[booking.id] ?? booking.satisfaction)
+                          }
+                          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#df6951] px-4 py-2.5 text-sm font-semibold text-[#df6951] transition hover:bg-[#df6951]/5 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {ratingSavingId === booking.id
+                            ? "Saving rating..."
+                            : booking.satisfaction == null
+                              ? "Save rating"
+                              : "Update rating"}
+                        </button>
+                      </div>
+                    )}
 
                     {/* ACTIONS */}
                     <div className="mt-6 flex gap-3">

@@ -22,6 +22,7 @@ class BookingResponse(BaseModel):
     number_of_guests: int
     total_amount: Decimal
     status: str
+    satisfaction: float | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -34,3 +35,7 @@ class AdminBookingResponse(BookingResponse):
     tour_end_date: date | None
     payment_status: str | None
     payment_txn_ref: str | None
+
+
+class BookingSatisfactionUpdate(BaseModel):
+    satisfaction: float = Field(..., ge=1, le=5)

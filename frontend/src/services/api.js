@@ -117,6 +117,16 @@ export async function getMe() {
   });
 }
 
+export async function updateMyCustomerSegment(custSegment) {
+  return apiRequest("/auth/me/segment", {
+    method: "PATCH",
+    body: {
+      cust_segment: custSegment || null,
+    },
+    authenticated: true,
+  });
+}
+
 export async function getDestinations() {
   const data = await apiRequest("/destinations");
   return data.destinations;
@@ -157,6 +167,14 @@ export async function getBookingById(bookingId) {
 export async function cancelBooking(bookingId) {
   return apiRequest(`/bookings/${bookingId}/cancel`, {
     method: "PATCH",
+    authenticated: true,
+  });
+}
+
+export async function rateBooking(bookingId, satisfaction) {
+  return apiRequest(`/bookings/${bookingId}/satisfaction`, {
+    method: "PATCH",
+    body: { satisfaction },
     authenticated: true,
   });
 }

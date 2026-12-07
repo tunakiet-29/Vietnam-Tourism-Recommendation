@@ -25,6 +25,7 @@ const INITIAL_FORM = {
   title: "",
   description: "",
   destination_id: "",
+  tour_type: "",
   duration_days: "",
   price: "",
   max_guests: "",
@@ -56,6 +57,7 @@ function createFormFromTour(tour) {
     title: tour.title ?? "",
     description: tour.description ?? "",
     destination_id: tour.destination_id ?? "",
+    tour_type: tour.tour_type ?? "",
     duration_days: String(tour.duration_days ?? ""),
     price: String(tour.price ?? ""),
     max_guests: String(tour.max_guests ?? ""),
@@ -226,6 +228,7 @@ function AdminTours() {
       title: form.title.trim(),
       description: form.description.trim(),
       destination_id: form.destination_id.trim(),
+      tour_type: form.tour_type,
       duration_days: Number(form.duration_days),
       price: Number(form.price),
       max_guests: Number(form.max_guests),
@@ -246,6 +249,12 @@ function AdminTours() {
 
     if (!payload.destination_id) {
       setFormError("Destination ID is required.");
+      setSaving(false);
+      return;
+    }
+
+    if (!payload.tour_type) {
+      setFormError("Tour type is required.");
       setSaving(false);
       return;
     }
@@ -461,6 +470,34 @@ function AdminTours() {
                     Use an existing active destination
                     ID.
                   </p>
+                </label>
+
+                <label>
+                  <span className="text-sm font-medium text-zinc-700">
+                    Tour type
+                  </span>
+                  <select
+                    value={form.tour_type}
+                    onChange={(event) =>
+                      updateForm("tour_type", event.target.value)
+                    }
+                    required
+                    className="mt-2 w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-900 outline-none transition focus:border-[#df6951] focus:ring-2 focus:ring-[#df6951]/10"
+                  >
+                    <option value="">Select a tour type</option>
+                    {[
+                      "Family",
+                      "City Break",
+                      "Adventure",
+                      "Beach",
+                      "Cultural",
+                      "Foodie",
+                    ].map((tourType) => (
+                      <option key={tourType} value={tourType}>
+                        {tourType}
+                      </option>
+                    ))}
+                  </select>
                 </label>
 
                 <label>
@@ -798,6 +835,9 @@ function AdminTours() {
                         <p className="text-xs font-medium uppercase tracking-[0.15em] text-[#df6951]">
                           {tour.destination_name ||
                             tour.destination_id}
+                        </p>
+                        <p className="mt-1 text-xs font-medium text-zinc-500">
+                          {tour.tour_type || "Tour type not set"}
                         </p>
 
                         <h2 className="mt-1 text-2xl font-bold leading-tight text-zinc-900">

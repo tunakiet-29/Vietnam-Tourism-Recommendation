@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -57,6 +57,11 @@ class Booking(Base):
         String(20),
         default="PENDING",
         nullable=False,
+    )
+
+    satisfaction: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
     )
 
     expires_at: Mapped[datetime | None] = mapped_column(

@@ -179,6 +179,24 @@ def cancel_user_booking(
     )
 
 
+def update_user_booking_satisfaction(
+    db: Session,
+    user_id: int,
+    booking_id: int,
+    satisfaction: float,
+) -> Booking:
+    booking = get_user_booking_detail(db, user_id, booking_id)
+    if booking.status != "COMPLETED":
+        raise ValueError(
+            "Only completed bookings can be rated."
+        )
+
+    booking.satisfaction = satisfaction
+    db.commit()
+    db.refresh(booking)
+    return booking
+
+
 def get_admin_booking_list(
     db: Session,
     *,

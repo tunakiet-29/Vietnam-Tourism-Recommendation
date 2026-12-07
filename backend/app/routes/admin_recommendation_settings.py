@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -7,6 +7,9 @@ from app.models.user import User
 from app.schemas.recommendation_setting import (
     RecommendationMethodResponse,
     RecommendationMethodUpdate,
+)
+from app.services.ml_destination_recommendation_service import (
+    MLModelUnavailableError,
 )
 from app.services.recommendation_settings_service import (
     get_recommendation_method,
@@ -28,7 +31,7 @@ router = APIRouter(
 def get_method(
     _: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
-) -> dict[str, str]:
+) -> dict[str, str | bool]:
     return serialize_recommendation_method(
         get_recommendation_method(db)
     )
@@ -42,6 +45,12 @@ def update_method(
     request: RecommendationMethodUpdate,
     _: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
-) -> dict[str, str]:
-    setting = set_recommendation_method(db, request.method)
+) -> dict[str, str | bool]:
+    try:
+        setting = set_recommendation_method(db, request.method)
+    except MLModelUnavailableError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
     return serialize_recommendation_method(setting.method)

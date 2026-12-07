@@ -26,11 +26,18 @@ const METHODS = [
     description:
       "Match the complete travel history first. If it has no recommendations, try all shorter combinations and rank destinations using weighted support.",
   },
+  {
+    value: "ml",
+    title: "Machine Learning — XGB Ranker",
+    description:
+      "Rank unvisited destinations using satisfaction ratings, customer segment, and tour type. The model artifact must be trained and installed in the backend.",
+  },
 ];
 
 function AdminRecommendationSettings() {
   const [activeMethod, setActiveMethod] = useState("");
   const [selectedMethod, setSelectedMethod] = useState("");
+  const [mlAvailable, setMlAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -44,6 +51,7 @@ function AdminRecommendationSettings() {
         if (active) {
           setActiveMethod(data.method);
           setSelectedMethod(data.method);
+          setMlAvailable(data.ml_available);
         }
       })
       .catch((err) => {
@@ -76,6 +84,7 @@ function AdminRecommendationSettings() {
       );
       setActiveMethod(data.method);
       setSelectedMethod(data.method);
+      setMlAvailable(data.ml_available);
       setSuccess("Recommendation method updated for all users.");
     } catch (err) {
       setError(
@@ -155,11 +164,17 @@ function AdminRecommendationSettings() {
               {METHODS.map((method) => {
                 const isSelected =
                   selectedMethod === method.value;
+                const unavailable =
+                  method.value === "ml" && !mlAvailable;
 
                 return (
                   <label
                     key={method.value}
-                    className={`flex cursor-pointer gap-4 rounded-xl border p-4 transition ${
+                    className={`flex gap-4 rounded-xl border p-4 transition ${
+                      unavailable
+                        ? "cursor-not-allowed opacity-60"
+                        : "cursor-pointer"
+                    } ${
                       isSelected
                         ? "border-[#df6951] bg-[#df6951]/5"
                         : "border-zinc-200 hover:border-zinc-300"
@@ -170,6 +185,7 @@ function AdminRecommendationSettings() {
                       name="recommendation-method"
                       value={method.value}
                       checked={isSelected}
+                      disabled={unavailable}
                       onChange={() => {
                         setSelectedMethod(method.value);
                         setSuccess("");
@@ -188,6 +204,12 @@ function AdminRecommendationSettings() {
                       <span className="mt-1 block text-sm leading-6 text-zinc-600">
                         {method.description}
                       </span>
+                      {unavailable && (
+                        <span className="mt-2 block text-xs font-medium text-amber-700">
+                          Model artifact not found. Train it with
+                          {" "}backend/scripts/train_ml_destination_model.py.
+                        </span>
+                      )}
                     </span>
                   </label>
                 );

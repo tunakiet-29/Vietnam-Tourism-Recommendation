@@ -32,10 +32,11 @@ Vietinerary is a full-stack tourism platform for discovering Vietnamese destinat
 - Manage tours, including creating and editing tour information and changing tour availability.
 - Review bookings, filter booking records, and mark eligible bookings as completed.
 - Select the recommendation method used globally by the application.
+- Provide customer segments, tour types, and completed-trip ratings required by the ML recommendation method.
 
 ### 🤖 Recommendation and model training
 
-- Let admins choose the system-wide recommendation method: Euclidean nearest patterns or full-history matching with weighted combination fallback.
+- Let admins choose the system-wide method: Euclidean nearest patterns, full-history matching with weighted fallback, or the notebook-selected XGB Ranker.
 - Rank candidate destinations deterministically and exclude destinations already present in the travel history.
 - Load the active model checkpoint into memory rather than rerunning FP-Growth for every recommendation request.
 - Attempt model retraining at application startup and then hourly.
@@ -74,7 +75,7 @@ For the Mermaid source and additional flow notes, see [the system architecture d
 | Frontend | React, Vite, React Router, Tailwind CSS |
 | Backend | Python, FastAPI, Pydantic, SQLAlchemy |
 | Database | SQLite for the current local setup; Alembic migrations |
-| Recommendation | FP-Growth, pandas, mlxtend |
+| Recommendation | FP-Growth, pandas, mlxtend, scikit-learn, XGBoost |
 | Payments | VNPay payment redirect and server-to-server IPN callback |
 
 ## 📁 Repository structure
@@ -123,7 +124,7 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item ".env .example" ".env"
+Copy-Item ".env.example" ".env"
 ```
 
 Edit `backend/.env` with the settings described in [Configuration](#configuration). From the `backend` directory, apply database migrations and start the API:
@@ -190,11 +191,19 @@ The model training service reads the notebook dataset pickle, which must contain
 At startup, and approximately once per hour while the backend process is running, the application attempts to:
 
 1. Load the notebook pickle dataset and live transactions.
-2. Mine frequent itemsets with the notebook settings (`min_support=0.005`, maximum itemset length 5) and encode them in the fixed 10-destination order. The admin-selected method then uses either Euclidean nearest patterns or complete-history matching with weighted shorter-combination fallback.
+2. Mine frequent itemsets with the notebook settings (`min_support=0.005`, maximum itemset length 5) and encode them in the fixed 10-destination order. The active recommendation method is selected by an admin.
 3. Validate the generated checkpoint.
 4. Atomically replace the checkpoint and activate the new model in memory.
 
 The source pickle remains unchanged; live bookings are read from the database for each training run. On Railway, the startup script copies the committed pickle to the persistent volume if it is not already there. Set `FPGROWTH_TRAINING_DATASET_PATH` to that volume path (for example, `/data/Vietnam_TourBookings_Filtered_V1_Checkpoint.pkl`). Check the backend logs and `GET /model-info` to inspect the latest training metadata. A failed training run is logged and does not replace the last valid checkpoint.
+
+The ML method needs an XGB Ranker artifact and user/tour feedback features. After installing backend dependencies, run this from `backend` to train the notebook-selected model from the dataset:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.train_ml_destination_model
+```
+
+This writes `backend/models/selected_destination_model.pkl`. Deploy the artifact with the backend, or set `ML_DESTINATION_MODEL_PATH` to its location. Admin can select ML only after the backend validates the artifact. Admin-managed tours have a notebook-compatible type; users can set their customer segment in their profile and rate completed bookings from My Bookings. Existing records remain nullable until these features are provided.
 
 > The hourly task runs inside the application process. Running multiple backend instances can trigger duplicate training jobs; production deployments should use a single scheduler or a dedicated job queue.
 
@@ -213,7 +222,9 @@ The complete interactive schema is available at `/docs` while the backend is run
 | `POST` | `/api/v1/auth/register` | Register a traveler |
 | `POST` | `/api/v1/auth/login` | Sign in and obtain an access token |
 | `GET` | `/api/v1/auth/me` | Get the authenticated user's profile |
+| `PATCH` | `/api/v1/auth/me/segment` | Save the current user's ML customer segment |
 | `GET`, `POST`, `PATCH` | `/api/v1/bookings/...` | Create, view, and cancel traveler bookings |
+| `PATCH` | `/api/v1/bookings/{booking_id}/satisfaction` | Rate a completed booking for ML features |
 | `POST` | `/api/v1/payments/vnpay/{booking_id}` | Create a VNPay payment |
 | `GET` | `/api/v1/payments/vnpay/ipn` | Receive VNPay IPN callbacks |
 | `GET` | `/api/v1/payments/{txn_ref}` | Check payment status |

@@ -1,5 +1,7 @@
 from datetime import datetime
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -17,8 +19,18 @@ class UserResponse(BaseModel):
     email: EmailStr
     role: str
     is_active: bool
+    cust_segment: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class UserSegmentUpdate(BaseModel):
+    cust_segment: Literal[
+        "Student",
+        "Family",
+        "Corporate",
+        "Young Professional",
+    ] | None
 
 
 class LoginRequest(BaseModel):

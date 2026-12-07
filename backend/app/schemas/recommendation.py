@@ -1,4 +1,38 @@
-from pydantic import BaseModel, Field
+import math
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class MLRecommendationFeatures(BaseModel):
+    satisfaction_vector: list[float] = Field(
+        ...,
+        min_length=10,
+        max_length=10,
+    )
+    cust_segment_vector: list[float] = Field(
+        ...,
+        min_length=10,
+        max_length=10,
+    )
+    tour_type_vector: list[float] = Field(
+        ...,
+        min_length=10,
+        max_length=10,
+    )
+
+    @field_validator(
+        "satisfaction_vector",
+        "cust_segment_vector",
+        "tour_type_vector",
+    )
+    @classmethod
+    def _validate_values(cls, values: list[float]) -> list[float]:
+        if any(
+            not math.isfinite(value) or value < 0 or value > 1
+            for value in values
+        ):
+            raise ValueError("Feature vector values must be in [0, 1].")
+        return values
 
 
 class RecommendationRequest(BaseModel):
@@ -8,6 +42,7 @@ class RecommendationRequest(BaseModel):
         description="Ordered travel history",
     )
     top_k: int = Field(default=5, ge=1, le=20)
+    ml_features: MLRecommendationFeatures | None = None
 
 
 class RecommendationItem(BaseModel):
